@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adobe Stock Contributor - local Windows app for AI stock images</title>
+<meta name="description" content="Local Windows app that generates AI stock images with Venice, Mordiem or Agent Zero and exports an Adobe Stock upload CSV. Enforces Adobe 4-100 MP, JPEG/sRGB/45 MB, title and keyword limits, plus trademark and artist-name guards.">
+<meta property="og:title" content="Adobe Stock Contributor">
+<meta property="og:description" content="Generate AI stock images locally and export an Adobe Stock upload CSV. Try the compliance checker in your browser.">
+<meta property="og:image" content="app-screenshot.png">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --line:#2a2f3a;
+    --text:#e6e9ef; --muted:#9aa4b2; --accent:#5b9cf8; --good:#3fb950; --bad:#f85149; --warn:#d29922;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--accent); text-decoration:none}
+  a:hover{text-decoration:underline}
+  code,pre,kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.9em}
+  code{background:var(--panel2); padding:.12em .38em; border-radius:4px; color:#c9d5e8}
+  pre{background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; overflow:auto}
+  pre code{background:none; padding:0; color:#c9d5e8}
+  .wrap{max-width:980px; margin:0 auto; padding:0 22px}
+  header.hero{padding:64px 0 44px; border-bottom:1px solid var(--line)}
+  h1{font-size:clamp(1.9rem,5vw,2.9rem); line-height:1.15; margin:0 0 14px; letter-spacing:-.02em}
+  .tagline{font-size:clamp(1rem,2.4vw,1.2rem); color:var(--muted); max-width:62ch; margin:0 0 26px}
+  .badges{display:flex; flex-wrap:wrap; gap:8px; margin:0 0 26px}
+  .badge{
+    font-size:.78rem; padding:4px 11px; border-radius:999px;
+    background:var(--panel2); border:1px solid var(--line); color:var(--muted)
+  }
+  .cta{display:flex; flex-wrap:wrap; gap:12px}
+  .btn{
+    display:inline-block; padding:11px 20px; border-radius:8px; font-weight:600;
+    font-size:.95rem; border:1px solid var(--line); background:var(--panel2); color:var(--text)
+  }
+  .btn:hover{text-decoration:none; border-color:#3d4553; background:#242936}
+  .btn.primary{background:var(--accent); border-color:var(--accent); color:#08111f}
+  .btn.primary:hover{background:#74aefb; border-color:#74aefb}
+  section{padding:52px 0; border-bottom:1px solid var(--line)}
+  h2{font-size:clamp(1.35rem,3.2vw,1.75rem); margin:0 0 8px; letter-spacing:-.01em}
+  h3{font-size:1.05rem; margin:26px 0 8px}
+  .lead{color:var(--muted); margin:0 0 26px; max-width:68ch}
+  figure{margin:0 0 12px}
+  figure img{width:100%; height:auto; border-radius:12px; border:1px solid var(--line); display:block}
+  figcaption{color:var(--muted); font-size:.88rem; margin-top:10px}
+  .grid{display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(228px,1fr))}
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:20px}
+  .card h3{margin:0 0 8px; font-size:.98rem}
+  .card p{margin:0; color:var(--muted); font-size:.9rem}
+  table{width:100%; border-collapse:collapse; margin:18px 0; font-size:.92rem}
+  th,td{text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top}
+  th{color:var(--muted); font-weight:600; font-size:.82rem; text-transform:uppercase; letter-spacing:.04em}
+  td code{font-size:.86em}
+  .note{
+    background:var(--panel); border-left:3px solid var(--accent);
+    padding:14px 18px; border-radius:0 8px 8px 0; margin:22px 0; color:var(--muted); font-size:.93rem
+  }
+  .note strong{color:var(--text)}
+  /* demo */
+  .demo{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:22px; margin-top:22px}
+  .field{margin-bottom:16px}
+  label{display:block; font-size:.85rem; font-weight:600; margin-bottom:6px; color:var(--muted)}
+  input[type=text],textarea{
+    width:100%; background:#12151b; border:1px solid var(--line); border-radius:8px;
+    color:var(--text); padding:10px 12px; font:inherit; font-size:.93rem; resize:vertical
+  }
+  input[type=text]:focus,textarea:focus{outline:none; border-color:var(--accent)}
+  textarea{min-height:76px}
+  .row{display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-top:4px}
+  .status{font-size:.85rem; color:var(--muted)}
+  .status.ok{color:var(--good)} .status.err{color:var(--bad)}
+  #result{margin-top:20px}
+  .verdict{display:flex; align-items:center; gap:10px; font-weight:600; margin-bottom:14px}
+  .verdict.pass{color:var(--good)} .verdict.fail{color:var(--bad)}
+  .kv{display:grid; grid-template-columns:150px 1fr; gap:6px 14px; font-size:.9rem}
+  .kv dt{color:var(--muted)} .kv dd{margin:0; word-break:break-word}
+  ul.issues{margin:12px 0 0; padding-left:20px; font-size:.9rem}
+  ul.issues li{color:var(--bad); margin-bottom:4px}
+  ul.issues li.warn{color:var(--warn)}
+  .chip{display:inline-block; background:#12151b; border:1px solid var(--line); border-radius:6px; padding:2px 8px; margin:2px 4px 2px 0; font-size:.82rem}
+  footer{padding:38px 0 60px; color:var(--muted); font-size:.88rem}
+  footer p{margin:0 0 8px}
+  @media(max-width:600px){.kv{grid-template-columns:1fr}.kv dt{margin-top:8px}}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <h1>Adobe Stock Contributor</h1>
+    <p class="tagline">
+      A local Windows app that generates generic, trademark-free images with
+      <strong>Venice</strong>, <strong>Mordiem</strong> or <strong>Agent Zero</strong>
+      and exports an Adobe Stock upload CSV. Nothing is generated until you press
+      Generate and confirm twice.
+    </p>
+    <div class="badges">
+      <span class="badge">Local only</span>
+      <span class="badge">No telemetry</span>
+      <span class="badge">Keys never written to disk</span>
+      <span class="badge">MIT licensed</span>
+    </div>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/bdunn77/adobe-stock-contributor">View on GitHub</a>
+      <a class="btn" href="#demo">Try the checker</a>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <figure>
+      <img src="app-screenshot.png" alt="Adobe Stock Contributor app window showing the provider and model selector, Adobe compliance limits, and a generation log of completed images">
+      <figcaption>After a 20-image batch: provider and model selection, Adobe compliance limits, and the live generation log.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>What it does</h2>
+    <p class="lead">Everything Adobe refuses an image for is checked before upload, and every rule lives in the code rather than in a checklist you have to remember.</p>
+    <div class="grid">
+      <div class="card">
+        <h3>4 MP native only</h3>
+        <p>Only models that reach Adobe's 4 MP minimum natively are offered. Sub-4 MP output is refused, never upscaled.</p>
+      </div>
+      <div class="card">
+        <h3>Technical compliance</h3>
+        <p>JPEG, sRGB, 4-100 MP, under 45 MB, no alpha channel - re-encoded and verified after generation.</p>
+      </div>
+      <div class="card">
+        <h3>Trademark guards</h3>
+        <p>71 blocked terms across brands, real people and artist names, checked against every title, keyword and prompt.</p>
+      </div>
+      <div class="card">
+        <h3>Adobe-format CSV</h3>
+        <p>Correct header, title cap, keyword ordering and category range, auto-split if it would exceed Adobe's limits.</p>
+      </div>
+      <div class="card">
+        <h3>Confirm before spending</h3>
+        <p>A free dry run shows every image first. Generation asks twice and stops immediately if credit runs out.</p>
+      </div>
+      <div class="card">
+        <h3>Unique across batches</h3>
+        <p>Variation numbers are permanent, so re-running a concept produces a new image and title rather than a near-duplicate.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="demo">
+  <div class="wrap">
+    <h2>Try the compliance checker</h2>
+    <p class="lead">
+      This runs the app's <strong>actual</strong> <code>engine/metadata.py</code> in your browser via WebAssembly.
+      Same functions, same 71 blocked terms from <code>config.yaml</code> - not a reimplementation.
+    </p>
+
+    <div class="demo">
+      <div class="field">
+        <label for="in-title">Title</label>
+        <input type="text" id="in-title" value="Minimal home office desk with laptop and notebook, warm morning light" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="in-keywords">Keywords - comma separated</label>
+        <textarea id="in-keywords">home office, desk, laptop, notebook, workspace, minimal, morning light, business, interior, productivity</textarea>
+      </div>
+      <div class="row">
+        <button class="btn primary" id="run" disabled>Checking...</button>
+        <button class="btn" id="bad-example" disabled>Load a failing example</button>
+        <span class="status" id="status">Loading Python runtime (about 5 MB, first load only)...</span>
+      </div>
+      <div id="result"></div>
+    </div>
+
+    <div class="note">
+      <strong>What this demo does not do:</strong> it cannot generate images or write files to your disk.
+      The app is a Tkinter desktop program, and GitHub Pages serves static files only - there is no
+      file system and no image endpoint here. Everything below this line is pure validation logic.
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Providers</h2>
+    <p class="lead">All three are held to the same Adobe policy. Switching changes where an image is generated and how it is billed - never the compliance rules.</p>
+    <table>
+      <thead><tr><th>Provider</th><th>Base URL</th><th>Key from</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Venice</strong></td><td><code>api.venice.ai/api/v1</code></td><td><code>API_KEY_VENICE</code></td></tr>
+        <tr><td><strong>Mordiem</strong></td><td><code>api.mordiem.com/api/v1</code></td><td><code>API_KEY_MORDIEM</code></td></tr>
+        <tr><td><strong>Agent Zero</strong></td><td><code>llm.agent-zero.ai/v1</code></td><td><code>A0_API_KEY</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Quick start</h2>
+    <p class="lead">Windows, Python 3.11 with Pillow, PyYAML and Tkinter already installed. No extra packages.</p>
+<pre><code>git clone https://github.com/bdunn77/adobe-stock-contributor.git
+cd adobe-stock-contributor
+
+REM double-click the launcher, or:
+python app.py</code></pre>
+    <p class="lead" style="margin-top:20px">Then run the offline self-test. It generates no images and spends no credits:</p>
+<pre><code>python verify_app.py</code></pre>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p><strong>Adobe Stock Contributor</strong> - MIT licensed. Not affiliated with Adobe.</p>
+    <p>Adobe and Adobe Stock are trademarks of Adobe Inc. All generated imagery must be labelled as AI-created in the Adobe uploader.</p>
+  </div>
+</footer>
+
+<script src="demo.js"></script>
+</body>
+</html>
