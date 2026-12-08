@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Generated output (images, CSVs, manifests, logs)
+out/
+upload_assets/
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+*.swp
+
+# Local secrets if anyone adds them
+.env
+*.env
+secrets.json

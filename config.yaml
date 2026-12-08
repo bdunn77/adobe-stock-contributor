@@ -1,0 +1,235 @@
+# ============================================================================
+# Adobe Stock AI image pipeline - configuration
+# All numeric limits below come from Adobe Stock contributor documentation:
+#   - Photos/illustrations: JPEG, sRGB, 4-100 MP, max 45 MB
+#   - CSV: Filename,Title,Keywords,Category,Releases  (UTF-8, <=5000 rows, <=1 MB)
+#   - Title <= 70 chars, Keywords <= 49, Category 1-21
+#   - AI upscaling should not exceed ~6-8 MP (Adobe artist-hub guidance)
+#   - Max 3 similar iterations per concept (Adobe anti-spam rule)
+# ============================================================================
+
+# ============================================================================
+# Provider selection
+#   venice  - https://api.venice.ai/api/v1
+#             publishes full per-model constraints (resolutions, aspect ratios,
+#             widthHeightDivisor), so the 4 MP eligibility policy reads live data.
+#   mordiem - https://api.mordiem.com/api/v1
+#             Venice pass-through with identical request/response schemas, but its
+#             /models omits constraints, so the bundled catalog in
+#             engine/model_catalog.json supplies them for the same policy.
+# The app can switch this at runtime; this value is only the default.
+# ============================================================================
+provider: "venice"
+
+providers:
+  venice:
+    label: "Venice"
+    base_url: "https://api.venice.ai/api/v1"
+    api_key_env: ["API_KEY_VENICE", "VENICE_API_KEY", "API_KEY_A0_VENICE"]
+    model: "nano-banana-pro"
+    model_catalog: null          # constraints come live from the API
+
+  mordiem:
+    label: "Mordiem"
+    base_url: "https://api.mordiem.com/api/v1"
+    api_key_env: ["API_KEY_MORDIEM", "MORDIEM_API_KEY"]
+    model: "nano-banana-pro"
+    model_catalog: "engine/model_catalog.json"
+
+  agentzero:
+    label: "Agent Zero"
+    base_url: "https://llm.agent-zero.ai/v1"
+    api_key_env: ["A0_API_KEY", "API_KEY_A0_VENICE", "API_KEY_A0"]
+    model: "nano-banana-pro"
+    model_catalog: null          # constraints come live from /models?type=image
+    # The gateway refuses to stream a 4K PNG body (502 "Upstream response body
+    # too large"); 4K JPEG and WEBP are served normally. The raw file is only a
+    # reference - imaging.prepare_jpeg re-encodes to Adobe's JPEG either way.
+    image_format: "jpeg"
+
+# Shared request tunables, applied to whichever provider is selected.
+request:
+  steps: null                    # only applied when the model supports it
+  hide_watermark: true
+  request_interval_seconds: 4.0  # image endpoint allows ~20 req/min
+  max_retries: 4
+  timeout_seconds: 180
+
+# ----------------------------------------------------------------------------
+# Text model used to grow the variation pool.
+#
+# Image concepts ship with nine variations each. A text model writes extra
+# subjects and treatments on demand, and every new subject/treatment
+# combination becomes another planned variation, so a concept can reach
+# hundreds of genuinely different images instead of repeating nine.
+#
+# Text calls are billed by the same provider key but are much cheaper than
+# images. Growth only happens when the user presses the button in the app.
+# ----------------------------------------------------------------------------
+text:
+  model: "gemini-3-5-flash-lite"
+  temperature: 0.9
+  max_tokens: 1600
+  suggestions_per_call: 8        # new subjects and new treatments per call
+  calls_per_concept: 1           # how many rounds each press runs per concept
+  title_phrase_max_chars: 46     # keeps composed titles inside the 70 char CSV cap
+  # Growth is multiplicative: each call adds new subjects AND new
+  # treatments, and every pairing is another variation, so one press can add
+  # dozens. This ceiling only exists to stop runaway growth; raise it freely.
+  max_variations_per_concept: 2500  # safety ceiling for one concept
+
+output:
+  root: "out"
+  png_dir: "out/png"                 # raw model output (kept for reference)
+  photo_dir: "out/assets/photo"      # photo-realistic AI -> upload as Photos
+  illustration_dir: "out/assets/illustration"  # all other AI -> Illustrations
+  csv_dir: "out/csv"
+  manifest: "out/manifest.json"
+  log_dir: "out/logs"
+
+compliance:
+  min_megapixels: 4.0            # Adobe minimum for photos + illustrations
+  max_megapixels: 100.0          # Adobe maximum
+  max_ai_target_megapixels: 8.0  # Adobe guidance: do not upscale AI beyond ~6-8 MP
+  max_file_megabytes: 45.0
+  jpeg_quality: 95
+  jpeg_subsampling_444: true     # 4:4:4 preserves colour edges in overlays/charts
+  title_max_chars: 70            # CSV page limit (conservative vs portal's 200)
+  keyword_max: 49
+  keyword_min: 5
+  keyword_target_min: 20
+  filename_max_chars: 30
+  csv_max_rows: 5000
+  csv_max_bytes: 950000          # stay under Adobe's 1 MB CSV ceiling
+  # How many images one concept may produce in a SINGLE run.
+  #
+  # This is not Adobe's anti-spam rule. That rule is about *similar* variants,
+  # and every variation here pairs a different subject with a different
+  # treatment, so they are distinct images rather than near duplicates. The
+  # real guard is the reuse warning: once a concept's unused variations run
+  # out, the plan and the metadata say so before you submit anything.
+  #
+  # Raise this freely for larger catalogues; it is only a sanity ceiling so one
+  # click cannot queue an accidental avalanche of images.
+  max_variants_per_run: 500
+  # A source image below 4 MP is refused, not upscaled. Adobe lists upscaling
+  # artifacts among its refusal reasons, so this stays false.
+  allow_ai_upscale: false
+
+# ----------------------------------------------------------------------------
+# Resolution policy - only models that can reach Adobe Stock's 4 MP minimum
+# NATIVELY are allowed, so the pipeline never relies on heavy AI upscaling
+# (Adobe lists upscaling artifacts as a refusal reason).
+#   * resolution-tier models: only a 4K tier is accepted, because 4K is
+#     >= 3840x2160 = 8.3 MP under the most conservative reading and therefore
+#     always lands inside Adobe's 4-100 MP window
+#   * pixel-based models: explicit width/height sized to ~6 MP is requested
+#   * aspect-ratio-only models are excluded: the provider picks the size
+#     (about 1 MP) and it cannot reach 4 MP without heavy upscaling
+# See pipeline/model_policy.py for the full reasoning.
+# ----------------------------------------------------------------------------
+resolution_policy:
+  allowed_resolution_tiers: ["4K"]
+  target_pixel_model_megapixels: 6.0
+  allow_pixel_based_models: true
+  allow_aspect_ratio_only_models: false
+
+  # Editors, upscalers and other non-generative endpoints: they are not
+  # text-to-image models and must never be used to create stock imagery.
+  excluded_models:
+    - "bria-bg-remover"
+
+  # Content Adobe Stock refuses outright (adult / sexually explicit), so these
+  # models can never produce a submission even though their resolution is
+  # technically sufficient.
+  banned_content_models:
+    - "lustify-sdxl"
+    - "lustify-v7"
+    - "lustify-v8"
+
+# Phrases and names that must never appear in a prompt, title or keyword.
+metadata_guards:
+  blocked_phrases:
+    - "in the style of"
+    - "inspired by"
+    - "influenced by"
+    - "in the tradition of"
+    - "drawing on"
+    - "generative ai"
+    - "generative-ai"
+    - "made with ai"
+    - "ai generated"
+    - "midjourney"
+    - "stable diffusion"
+    - "dall-e"
+    - "firefly"
+    - "prompt"
+    - "stock.adobe.com"
+  blocked_names:
+    - "banksy"
+    - "chihuly"
+    - "kusama"
+    - "joy ang"
+    - "frank gehry"
+    - "emily johnson"
+    - "byeol kim"
+    - "gaultier de chiel"
+    - "doina ciobanu"
+    - "ishikawa yuki"
+    - "spiderman"
+    - "spider-man"
+    - "pikachu"
+    - "catwoman"
+    - "gandalf"
+    - "daenerys"
+    - "trump"
+    - "biden"
+    - "musk"
+    - "taylor swift"
+  blocked_brands:
+    - "iphone"
+    - "ipad"
+    - "macbook"
+    - "airpods"
+    - "apple inc"
+    - "lego"
+    - "duplo"
+    - "crayola"
+    - "rubik"
+    - "louboutin"
+    - "hershey"
+    - "louis vuitton"
+    - "red cross"
+    - "ups uniform"
+    - "oscar statuette"
+    - "coca cola"
+    - "coca-cola"
+    - "pepsi"
+    - "mcdonald"
+    - "starbucks"
+    - "nike"
+    - "adidas"
+    - "google"
+    - "microsoft"
+    - "windows operating system"
+    - "facebook"
+    - "instagram"
+    - "tiktok"
+    - "twitter"
+    - "netflix"
+    - "tesla"
+    - "amazon.com"
+    - "paypal"
+    - "mastercard"
+    - "visa card"
+    - "bitcoin logo"
+
+# Universal negative prompt fragments appended per content type.
+negative_prompts:
+  universal: >-
+    text, words, letters, numbers, typography, caption, watermark, signature,
+    logo, brand name, trademark, copyright, currency, banknotes, distorted,
+    deformed, malformed, artifacts, jpeg artifacts, noise, blurry, out of focus,
+    low resolution, oversaturated, messy, cluttered, amateur, frame, border
+  no_people: >-
+    people, person, human, face, portrait, hands, fingers, crowd, man, woman, child
