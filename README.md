@@ -1,5 +1,10 @@
 # Adobe Stock Contributor - local app
 
+![Adobe Stock Contributor app window showing the provider and model selector, 
+compliance limits, and a generation log of completed images](docs/app-screenshot.png)
+
+*The app after a 20-image batch: provider and model selection, Adobe compliance limits, and the live generation log.*
+
 A local Windows app for generating generic, trademark-free images with Venice and
 exporting an Adobe Stock upload CSV. Nothing is generated until you press the
 Generate button and confirm twice.
