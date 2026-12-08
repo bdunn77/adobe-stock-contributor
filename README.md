@@ -5,8 +5,8 @@ compliance limits, and a generation log of completed images](docs/app-screenshot
 
 *The app after a 20-image batch: provider and model selection, Adobe compliance limits, and the live generation log.*
 
-A local Windows app for generating generic, trademark-free images with Venice and
-exporting an Adobe Stock upload CSV. Nothing is generated until you press the
+A local Windows app for generating generic, trademark-free images with Venice,
+Mordiem or Agent Zero and exporting an Adobe Stock upload CSV. Nothing is generated until you press the
 Generate button and confirm twice.
 
 ## Start the app
@@ -21,7 +21,7 @@ Tkinter. No extra packages are required.
 1. **Dry run (no credits)** - shows every image that would be created, with
 title, category, keyword count and prompt. Writes a plan file and calls no
 image endpoint.
-2. **Generate images** - asks for confirmation twice, then calls the selected provider (Venice or Mordiem). If the provider runs out of credit mid-batch, generation **stops immediately**: the images already finished are kept, the remaining images are not attempted, and a message reports how many of each were affected. Add funds, select the same batch and press Generate again - files that already exist are skipped, so nothing is paid for twice. Rate limits still retry normally; only a funding failure stops the batch.
+2. **Generate images** - asks for confirmation twice, then calls the selected provider (Venice, Mordiem or Agent Zero). If the provider runs out of credit mid-batch, generation **stops immediately**: the images already finished are kept, the remaining images are not attempted, and a message reports how many of each were affected. Add funds, select the same batch and press Generate again - files that already exist are skipped, so nothing is paid for twice. Rate limits still retry normally; only a funding failure stops the batch.
 3. **Build CSV from generated images** - writes the Adobe upload CSV and
    refreshes any stored title that no longer describes the actual image.
 4. **Verify all JPEGs against Adobe limits** - re-checks resolution, format
@@ -57,18 +57,21 @@ Pick the batch in the **Batch folder** dropdown on the **Results and CSV** tab, 
 
 ## Choosing a provider
 
-Use the **Provider** dropdown at the top of the window to switch between Venice
-and Mordiem at any time. The choice is remembered in `settings.json` next to the
+Use the **Provider** dropdown at the top of the window to switch between Venice,
+Mordiem and Agent Zero at any time. The choice is remembered in `settings.json` next to the
 app.
 
 | Provider | Base URL | Notes |
 |---|---|---|
 | **Venice** | `api.venice.ai/api/v1` | Publishes full per-model constraints, so eligibility reads live data. |
 | **Mordiem** | `api.mordiem.com/api/v1` | A Venice pass-through with identical request and response schemas. Its `/models` lists no constraints, so a bundled catalog (`engine/model_catalog.json`, 41 image models) supplies them. |
+| **Agent Zero** | `llm.agent-zero.ai/v1` | The Agent Zero image gateway. Publishes per-model constraints live at `/models?type=image`, so eligibility is read from the gateway, not a bundled catalog. |
 
-Both providers are judged by the same Adobe policy and both yield the same
-**9 eligible models**, so switching changes where an image is generated and how
-it is billed - never the compliance rules.
+All three providers are judged by the same Adobe policy: only models that reach
+4 MP natively are offered, so switching provider changes where an image is
+generated and how it is billed - never the compliance rules. Venice and Mordiem
+both yield the same **9 eligible models**; Agent Zero is evaluated against its
+live gateway catalog, so its list can differ as the gateway adds or retires models.
 
 Each provider needs its own key:
 
@@ -76,9 +79,37 @@ Each provider needs its own key:
 |---|---|---|
 | Venice | `API_KEY_VENICE` | `VENICE...` |
 | Mordiem | `API_KEY_MORDIEM` | `mr_sk_...` |
+| Agent Zero | `A0_API_KEY`, `API_KEY_A0_VENICE`, `API_KEY_A0` | `sk-a0-...` |
 
 On Mordiem, requests always send `Accept-Encoding: identity`, because Mordiem can
 otherwise return a raw zstd body that cannot be JSON-decoded.
+
+### Using Agent Zero as the provider
+
+Agent Zero is the simplest of the three to set up: there is no separate image
+account to open and no per-provider signup. Generate a key in Agent Zero and
+select **Agent Zero** in the Provider dropdown.
+
+1. Put the key in one of `A0_API_KEY`, `API_KEY_A0_VENICE` or `API_KEY_A0`, or
+   paste it into the key field in the app. The field is optional when one of
+   those variables is already set, same as the other providers.
+2. Pick a model. The app loads the eligible list on start; press **Refresh models**
+   after entering the key to re-read the gateway's `/models?type=image` catalog,
+   so the list reflects what the gateway currently serves rather than a snapshot.
+3. Generate normally. Billing goes to the Agent Zero key instead of a Venice or
+   Mordiem balance.
+
+**Why Agent Zero requests JPEG, not PNG.** The gateway refuses to stream a 4K
+PNG body and answers `502 Upstream response body too large`; 4K JPEG and WEBP
+are served normally. Because `config.yaml` sets `image_format: jpeg` for this
+provider, the raw file written to `out/png/` is a `.jpeg` for Agent Zero and a
+`.png` for Venice and Mordiem. That raw file is only a reference - the pipeline
+re-encodes everything to Adobe-compliant JPEG either way, so the upload output
+is unchanged.
+
+The Adobe resolution policy is not affected: Agent Zero is held to the same
+4 MP native floor, and a model that cannot reach it is reported as ineligible
+rather than silently upscaled.
 
 ## Models
 
