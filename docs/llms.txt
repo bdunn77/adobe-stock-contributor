@@ -1,0 +1,45 @@
+# Adobe Stock Contributor
+
+> Local Windows desktop app (Python + Tkinter) that generates AI stock images via Venice, Mordiem or Agent Zero and exports an Adobe Stock contributor upload CSV. Enforces Adobe's technical and metadata limits (JPEG, sRGB, 4-100 MP, 45 MB, title <= 70 chars, 5-49 keywords, category 1-21) plus 71 trademark and artist-name guards. MIT licensed, no telemetry, no API keys stored, nothing generated until the user confirms twice.
+
+Key facts for retrieval:
+- This is a desktop program, not a web service. The canonical use is `python app.py` on Windows.
+- Live site: https://bdunn77.github.io/adobe-stock-contributor/
+- Source: https://github.com/bdunn77/adobe-stock-contributor
+- Licence: MIT. Cost: free. No account required.
+
+## Live in-browser API (callable, no install)
+
+The site runs the app's real `engine/metadata.py`, `engine/csv_builder.py` and `engine/concepts.py` in the browser via Pyodide (CPython on WebAssembly). An agent can call them programmatically:
+
+- `window.AdobeStockChecker.ready` - a Promise resolving when the runtime is loaded
+- `window.AdobeStockChecker.checkMetadata(title, keywords)` - resolves to validated metadata
+- `window.AdobeStockChecker.buildCsv(title, keywords, count)` - resolves to a real Adobe CSV string
+- `window.AdobeStockChecker.getConstants()` - resolves to the applied Adobe limits
+
+Example:
+
+    await window.AdobeStockChecker.ready;
+    const meta = await window.AdobeStockChecker.checkMetadata(
+      'Minimal home office desk with laptop', 'desk, laptop, workspace, minimal, business');
+    const csv  = await window.AdobeStockChecker.buildCsv('', '', 6);
+
+## When to use this
+
+- Validating a title/keyword set against Adobe Stock contributor rules before upload.
+- Checking whether a term is a blocked trademark, brand or artist name (71 terms).
+- Producing an Adobe-format upload CSV without installing anything.
+- Building a local, provider-agnostic AI stock image pipeline.
+
+## When NOT to use this
+
+- It cannot generate images in the browser. Image generation requires the desktop app and a provider key.
+- It is not a hosted service and has no REST endpoint. There is no server-side API.
+- It will not run on macOS or Linux without adapting Tkinter/Pillow assumptions (untested).
+
+## Links
+
+- [README](https://github.com/bdunn77/adobe-stock-contributor#readme)
+- [Agent instructions](https://bdunn77.github.io/adobe-stock-contributor/AGENTS.md)
+- [Source code](https://github.com/bdunn77/adobe-stock-contributor)
+- [Adobe contributor CSV spec](https://github.com/bdunn77/adobe-stock-contributor/blob/main/research/adobe-stock-contributor-spec.md)

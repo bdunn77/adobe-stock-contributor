@@ -22,6 +22,70 @@
   var pyodide = null;
   var ready = false;
 
+  /* ---------------------------------------------------------------
+   * Programmatic API for agents, scripts and LLM tool-callers.
+   * Defined before boot() so callers can await readiness instead of
+   * racing the runtime. Backed by the same real Python modules the
+   * desktop app executes - never a reimplementation.
+   * ------------------------------------------------------------- */
+  var apiResolve, apiReject;
+  var apiReady = new Promise(function (res, rej) { apiResolve = res; apiReject = rej; });
+  apiReady.catch(function () { /* consumers handle it; avoid unhandled-rejection noise */ });
+
+  function callPy(fnName, args) {
+    var fn = pyodide.globals.get(fnName);
+    try {
+      return JSON.parse(fn.apply(null, args));
+    } finally {
+      fn.destroy();
+    }
+  }
+
+  function asKeywordString(kw) {
+    if (Array.isArray(kw)) return kw.join(', ');
+    return kw == null ? '' : String(kw);
+  }
+
+  window.AdobeStockChecker = {
+    api_version: '1.0.0',
+    ready: apiReady,
+
+    /* Validate a title and keyword set against Adobe's rules. */
+    checkMetadata: function (title, keywords) {
+      return apiReady.then(function () {
+        return callPy('check', [String(title == null ? '' : title), asKeywordString(keywords)]);
+      });
+    },
+
+    /* Build a genuine Adobe Stock CSV with csv_builder.write_csv. */
+    buildCsv: function (title, keywords, count) {
+      return apiReady.then(function () {
+        var data = callPy('build_starter_csv', [
+          count || 1,
+          String(title == null ? '' : title),
+          asKeywordString(keywords)
+        ]);
+        var bin = atob(data.b64);
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return {
+          filename: data.filename,
+          csv: new TextDecoder('utf-8').decode(bytes),
+          bytes: data.bytes,
+          rows: data.rows,
+          files: data.files
+        };
+      });
+    },
+
+    /* The Adobe limits currently in force, read from config.yaml. */
+    getConstants: function () {
+      return apiReady.then(function () {
+        return callPy('get_constants', []);
+      });
+    }
+  };
+
   function setStatus(text, kind) {
     statusEl.textContent = text;
     statusEl.className = 'status' + (kind ? ' ' + kind : '');
@@ -153,6 +217,23 @@
       '        "bytes": first["bytes"],',
       '        "files": len(summary["files"]),',
       '    })',
+      '',
+      'def get_constants():',
+      '    """The Adobe limits currently in force, for programmatic callers."""',
+      '    return json.dumps({',
+      '        "title_max_chars": COMPLIANCE["title_max_chars"],',
+      '        "keyword_max": COMPLIANCE["keyword_max"],',
+      '        "keyword_min": COMPLIANCE["keyword_min"],',
+      '        "filename_max_chars": COMPLIANCE["filename_max_chars"],',
+      '        "csv_max_rows": COMPLIANCE["csv_max_rows"],',
+      '        "csv_max_bytes": COMPLIANCE["csv_max_bytes"],',
+      '        "min_megapixels": COMPLIANCE["min_megapixels"],',
+      '        "max_megapixels": COMPLIANCE["max_megapixels"],',
+      '        "max_file_megabytes": COMPLIANCE["max_file_megabytes"],',
+      '        "blocked_total": BLOCKED_TOTAL,',
+      '        "concept_count": len(concepts.CONCEPTS),',
+      '        "api_version": "1.0.0",',
+      '    })',
     ].join('\n'));
 
     ready = true;
@@ -163,6 +244,7 @@
     var csvEnable = document.getElementById('download-csv');
     if (csvEnable) csvEnable.disabled = false;
     setStatus('Ready \u2014 running the app\u2019s own metadata.py', 'ok');
+    apiResolve(window.AdobeStockChecker);
   }
 
   /* Build the result panel from what the real module returned. */
@@ -297,8 +379,10 @@
   boot().then(function () {
     check();
   }).catch(function (err) {
-    setStatus('Could not start the in-browser checker: ' + (err && err.message ? err.message : String(err)) +
+    var msg = err && err.message ? err.message : String(err);
+    setStatus('Could not start the in-browser checker: ' + msg +
       ' \u2014 the app itself is unaffected.', 'err');
     btn.textContent = 'Checker unavailable';
+    apiReject(new Error('AdobeStockChecker unavailable: ' + msg));
   });
 })();
