@@ -176,6 +176,7 @@
       </div>
       <div class="row">
         <button class="btn primary" id="run" disabled>Checking...</button>
+        <button class="btn" id="download-csv" disabled>Download CSV</button>
         <button class="btn" id="bad-example" disabled>Load a failing example</button>
         <span class="status" id="status">Loading Python runtime (about 5 MB, first load only)...</span>
       </div>
@@ -183,9 +184,18 @@
     </div>
 
     <div class="note">
-      <strong>What this demo does not do:</strong> it cannot generate images or write files to your disk.
-      The app is a Tkinter desktop program, and GitHub Pages serves static files only - there is no
-      file system and no image endpoint here. Everything below this line is pure validation logic.
+      <strong>What you can do here:</strong> validate metadata and download a real Adobe Stock CSV,
+      written by the app's own <code>csv_builder.py</code> - correct header, quoting, keyword order and
+      row limits, not a hand-assembled imitation. <strong>Download CSV</strong> uses whatever is in the
+      title and keyword fields; clear the title to get a six-row starter CSV built from the shipped
+      concept bank instead.
+    </div>
+
+    <div class="note">
+      <strong>What this demo cannot do:</strong> generate images. The app is a Tkinter desktop program,
+      and GitHub Pages serves static files only - there is no image endpoint here. The CSV lists filenames
+      for images you still have to create with the desktop app, which is exactly how Adobe's uploader
+      expects them to arrive.
     </div>
   </div>
 </section>

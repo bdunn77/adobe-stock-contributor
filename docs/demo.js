@@ -56,6 +56,8 @@
 
     var files = {
       '/app/engine/metadata.py': RAW + 'engine/metadata.py',
+      '/app/engine/csv_builder.py': RAW + 'engine/csv_builder.py',
+      '/app/engine/concepts.py': RAW + 'engine/concepts.py',
       '/app/config.yaml': RAW + 'config.yaml'
     };
 
@@ -69,9 +71,9 @@
     }
 
     pyodide.runPython([
-      'import sys, json, yaml',
+      'import sys, json, yaml, base64, os',
       'sys.path.insert(0, "/app/engine")',
-      'import metadata',
+      'import metadata, csv_builder, concepts',
       'with open("/app/config.yaml") as fh:',
       '    _cfg = yaml.safe_load(fh)',
       'GUARDS = _cfg["metadata_guards"]',
@@ -112,6 +114,45 @@
       '        "blocked_total": BLOCKED_TOTAL,',
       '    }',
       '    return json.dumps(out)',
+      '',
+      'def build_starter_csv(count=1, title="", keywords=""):',
+      '    """Build a real Adobe CSV with the app\u2019s own csv_builder.write_csv.',
+      '',
+      '    Uses the shipped concept bank when the caller passes no title, so the',
+      '    downloaded file is a genuine, ready-to-use starter CSV rather than a',
+      '    hand-assembled imitation.',
+      '    """',
+      '    rows = []',
+      '    if title.strip():',
+      '        concept = {"id": "demo_concept", "title": title,',
+      '                   "keywords": [k.strip() for k in keywords.split(",") if k.strip()],',
+      '                   "category": 3}',
+      '        rows.append(metadata.build_metadata(concept, 1, GUARDS,',
+      '            title_max_chars=COMPLIANCE["title_max_chars"],',
+      '            keyword_max=COMPLIANCE["keyword_max"],',
+      '            filename_max_chars=COMPLIANCE["filename_max_chars"]))',
+      '    else:',
+      '        for concept in concepts.CONCEPTS[:max(1, int(count))]:',
+      '            rows.append(metadata.build_metadata(concept, 1, GUARDS,',
+      '                title_max_chars=COMPLIANCE["title_max_chars"],',
+      '                keyword_max=COMPLIANCE["keyword_max"],',
+      '                filename_max_chars=COMPLIANCE["filename_max_chars"]))',
+      '    out_path = "/tmp/adobe_stock_upload.csv"',
+      '    summary = csv_builder.write_csv(',
+      '        rows, out_path,',
+      '        max_rows=COMPLIANCE["csv_max_rows"],',
+      '        max_bytes=COMPLIANCE["csv_max_bytes"],',
+      '    )',
+      '    first = summary["files"][0]',
+      '    with open(first["path"], "rb") as fh:',
+      '        payload = base64.b64encode(fh.read()).decode("ascii")',
+      '    return json.dumps({',
+      '        "filename": os.path.basename(first["path"]),',
+      '        "b64": payload,',
+      '        "rows": summary["total_rows"],',
+      '        "bytes": first["bytes"],',
+      '        "files": len(summary["files"]),',
+      '    })',
     ].join('\n'));
 
     ready = true;
@@ -196,6 +237,41 @@
     }
   }
 
+  /* Build a real Adobe CSV with the shipped writer and hand it to the browser. */
+  function downloadCsv() {
+    if (!ready) return;
+    var dlBtn = document.getElementById('download-csv');
+    if (dlBtn) { dlBtn.disabled = true; dlBtn.textContent = 'Building CSV...'; }
+
+    try {
+      var fn = pyodide.globals.get('build_starter_csv');
+      var json = fn(6, titleEl.value, kwEl.value);
+      fn.destroy();
+      var data = JSON.parse(json);
+
+      var bin = atob(data.b64);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+
+      var blob = new Blob([bytes], { type: 'text/csv;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = data.filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+
+      setStatus('Downloaded ' + data.filename + ' \u2014 ' + data.rows + ' row(s), ' +
+        data.bytes + ' bytes, written by the app\u2019s own csv_builder.py', 'ok');
+    } catch (err) {
+      setStatus('CSV build failed: ' + (err && err.message ? err.message : String(err)), 'err');
+    } finally {
+      if (dlBtn) { dlBtn.disabled = false; dlBtn.textContent = 'Download CSV'; }
+    }
+  }
+
   /* A deliberately bad example so the guards visibly fire. */
   function loadBadExample() {
     titleEl.value = 'MacBook on a desk inspired by Frank Gehry, with Coca Cola and a Nike shoe';
@@ -212,6 +288,9 @@
 
   var resetBtn = document.getElementById('bad-example');
   if (resetBtn) resetBtn.addEventListener('click', loadBadExample);
+
+  var csvBtn = document.getElementById('download-csv');
+  if (csvBtn) csvBtn.addEventListener('click', downloadCsv);
 
   boot().then(function () {
     check();
