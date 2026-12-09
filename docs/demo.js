@@ -160,6 +160,8 @@
     btn.textContent = 'Check compliance';
     var badBtn = document.getElementById('bad-example');
     if (badBtn) badBtn.disabled = false;
+    var csvEnable = document.getElementById('download-csv');
+    if (csvEnable) csvEnable.disabled = false;
     setStatus('Ready \u2014 running the app\u2019s own metadata.py', 'ok');
   }
 
